@@ -230,16 +230,23 @@ function onBatch(state: BotState, batch: Batch): OrderInput[] {
       let buyVol = 0;
       let sellVol = 0;
       const buyers = new Set<string>();
+      const volByBuyer = new Map<string, number>();
       for (const t of window) {
         if (t.buy) {
           buyVol += t.quoteSol;
           buyers.add(t.user);
+          volByBuyer.set(t.user, (volByBuyer.get(t.user) ?? 0) + t.quoteSol);
         } else {
           sellVol += t.quoteSol;
         }
       }
       const share = buyVol + sellVol > 0 ? buyVol / (buyVol + sellVol) : 0;
       if (share < shareFloor || buyers.size < BUYERS_MIN) continue;
+      // One wallet painting the breakout is not demand: if a single buyer
+      // supplied most of the buy volume, the move can vanish with them.
+      let biggestBuyer = 0;
+      for (const v of volByBuyer.values()) if (v > biggestBuyer) biggestBuyer = v;
+      if (buyVol > 0 && biggestBuyer / buyVol > 0.6) continue;
       const span = Math.max(1, batch.slot - window[0].slot);
       if ((window.length / span) * 100 < RATE_MIN) continue;
       if (c.peak > 0 && 1 - now / c.peak > PEAK_DD_MAX) continue;
